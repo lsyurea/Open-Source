@@ -46,6 +46,7 @@
   }
 
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     background: var(--page);
@@ -82,6 +83,7 @@
   .segmented button:hover { background: var(--wash); }
   .segmented button[aria-pressed="true"] { background: var(--ink); color: var(--surface); }
   .segmented .count { opacity: 0.7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+  .segmented:empty, .legend:empty { display: none; }
 
   .legend { display: flex; flex-wrap: wrap; gap: 16px; color: var(--ink-2); font-size: 13px; margin-bottom: 8px; }
   .swatch { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
@@ -142,6 +144,58 @@
   .del { color: var(--del); }
   .sha { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
   .empty { color: var(--ink-2); padding: 24px 8px; text-align: center; }
+  .chart-empty { height: 100%; display: grid; place-items: center; padding: 0; }
+  [data-state="loading"] .filters { display: none; }
+
+  .skeleton {
+    border-radius: 6px;
+    background: var(--border);
+    animation: pulse 1.6s ease-in-out infinite;
+  }
+  .skeleton-label { height: 14px; width: 58%; margin-top: 3px; }
+  .skeleton-value { height: 28px; width: 42%; margin-top: 10px; }
+  @keyframes pulse {
+    0%, 100% { opacity: 0.9; }
+    50% { opacity: 0.4; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .skeleton { animation: none; }
+  }
+
+  .error-state {
+    display: grid;
+    justify-items: center;
+    text-align: center;
+    gap: 8px;
+    padding: 40px 24px;
+  }
+  .error-icon {
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: var(--wash);
+    color: var(--del);
+    margin-bottom: 4px;
+  }
+  .error-state h2 { font-size: 16px; }
+  .error-copy { color: var(--ink-2); margin: 0; max-width: 400px; }
+  .btn {
+    margin-top: 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    padding: 7px 16px;
+    font: inherit;
+    font-size: 13px;
+    font-weight: 500;
+    background: var(--ink);
+    color: var(--surface);
+    cursor: pointer;
+  }
+  .btn:hover:not(:disabled) { opacity: 0.86; }
+  .btn:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; }
+  .btn:disabled { opacity: 0.55; cursor: progress; }
   footer { color: var(--ink-2); font-size: 12px; text-align: center; margin-top: 8px; }
 
   @media (max-width: 760px) {
@@ -155,7 +209,7 @@
 </style>
 </head>
 <body>
-<main>
+<main id="board" data-state="loading" aria-busy="true">
   <header>
     <img id="avatar" alt="" hidden>
     <div>
@@ -164,25 +218,44 @@
     </div>
   </header>
 
-  <section class="kpis" id="kpis"></section>
+  <section class="card error-state" id="error" role="alert" hidden>
+    <div class="error-icon" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round">
+        <circle cx="10" cy="10" r="8"/>
+        <line x1="10" y1="6.5" x2="10" y2="10.5"/>
+        <circle cx="10" cy="13.5" r="0.75" fill="currentColor" stroke="none"/>
+      </svg>
+    </div>
+    <h2>Couldn't load contributions</h2>
+    <p class="error-copy" id="error-message">The contribution data isn't available right now. Check your connection or try again.</p>
+    <button type="button" class="btn" id="retry">Retry</button>
+  </section>
 
-  <section class="card">
+  <section class="kpis" id="kpis" data-section>
+    <div class="card" aria-hidden="true"><div class="skeleton skeleton-label"></div><div class="skeleton skeleton-value"></div></div>
+    <div class="card" aria-hidden="true"><div class="skeleton skeleton-label"></div><div class="skeleton skeleton-value"></div></div>
+    <div class="card" aria-hidden="true"><div class="skeleton skeleton-label"></div><div class="skeleton skeleton-value"></div></div>
+    <div class="card" aria-hidden="true"><div class="skeleton skeleton-label"></div><div class="skeleton skeleton-value"></div></div>
+    <div class="card" aria-hidden="true"><div class="skeleton skeleton-label"></div><div class="skeleton skeleton-value"></div></div>
+  </section>
+
+  <section class="card" data-section>
     <div class="card-head">
       <h2>Pull requests per month</h2>
       <div class="segmented" id="range"></div>
     </div>
     <div class="legend" id="legend"></div>
-    <div id="chart"></div>
+    <div id="chart"><div class="empty chart-empty">Loading activity…</div></div>
   </section>
 
-  <section class="card">
+  <section class="card" data-section>
     <div class="card-head">
       <h2>Repositories</h2>
     </div>
-    <div class="repos" id="repos"></div>
+    <div class="repos" id="repos"><div class="empty">Loading repositories…</div></div>
   </section>
 
-  <section class="card" id="prs-card" aria-labelledby="prs-heading">
+  <section class="card" id="prs-card" aria-labelledby="prs-heading" data-section>
     <div class="card-head">
       <div>
         <h2 id="prs-heading" tabindex="-1">Pull requests</h2>
@@ -204,7 +277,9 @@
             <th>Landed</th>
           </tr>
         </thead>
-        <tbody id="prs"></tbody>
+        <tbody id="prs">
+          <tr><td colspan="4" class="empty">Loading pull requests…</td></tr>
+        </tbody>
       </table>
     </div>
   </section>
@@ -224,8 +299,12 @@
     { key: "all", label: "All" },
   ];
   const state = { range: 12, status: "all", repo: "", query: "" };
-  let data;
+  const sections = [...document.querySelectorAll("[data-section]")];
+  let data = null;
   let activeMonth = null;
+  let loading = false;
+  let failures = 0;
+  let lastChartWidth = 0;
 
   const nf = new Intl.NumberFormat("en-US");
   const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -263,6 +342,18 @@
     );
   }
 
+  function renderFooter() {
+    // On GitHub Pages (user.github.io/repo/), link back to the source repo.
+    const [user] = location.hostname.split(".");
+    const [, repo] = location.pathname.split("/");
+    if (location.hostname.endsWith(".github.io") && repo) {
+      $("footer").replaceChildren(
+        "Scanned daily by GitHub Actions · ",
+        h("a", { href: `https://github.com/${user}/${repo}` }, "Source")
+      );
+    }
+  }
+
   function renderHeader() {
     const { username, generatedAt, minStars } = data;
     const avatar = $("avatar");
@@ -273,15 +364,6 @@
       minStars ? ` · ${compact.format(minStars)}+ star repos` : "",
       generatedAt ? ` · updated ${dateFmt.format(new Date(generatedAt))}` : ""
     );
-    // On GitHub Pages (user.github.io/repo/), link back to the source repo.
-    const [user] = location.hostname.split(".");
-    const [, repo] = location.pathname.split("/");
-    if (location.hostname.endsWith(".github.io") && repo) {
-      $("footer").replaceChildren(
-        "Scanned daily by GitHub Actions · ",
-        h("a", { href: `https://github.com/${user}/${repo}` }, "Source")
-      );
-    }
   }
 
   function renderKpis() {
@@ -349,6 +431,7 @@
 
     const width = host.clientWidth;
     const height = host.clientHeight;
+    if (!width || !height) return;
     const m = { top: 10, right: 4, bottom: 26, left: 28 };
     const innerW = width - m.left - m.right;
     const innerH = height - m.top - m.bottom;
@@ -555,30 +638,109 @@
     }));
   }
 
-  $("repo-filter").addEventListener("change", (e) => { state.repo = e.target.value; renderPrs(); });
-  $("search").addEventListener("input", (e) => { state.query = e.target.value; renderPrs(); });
+  function validateData(json) {
+    const summaryKeys = ["merged", "open", "repositories", "commits", "additions", "deletions"];
+    const valid =
+      json &&
+      typeof json === "object" &&
+      typeof json.username === "string" &&
+      json.username.length > 0 &&
+      json.summary &&
+      typeof json.summary === "object" &&
+      summaryKeys.every((key) => Number.isFinite(json.summary[key])) &&
+      json.repositories &&
+      typeof json.repositories === "object" &&
+      !Array.isArray(json.repositories) &&
+      Array.isArray(json.pullRequests);
+    if (!valid) throw new Error("Unexpected contribution data format");
+  }
 
-  fetch("contributions.json", { cache: "no-cache" })
-    .then((res) => {
+  function showError(error, { refocusRetry = false } = {}) {
+    failures += 1;
+    console.error("Couldn't load contributions.json. Run scripts/update-board.mjs first.", error);
+    data = null;
+    lastChartWidth = 0;
+    document.title = "Open Source Contributions";
+    const avatar = $("avatar");
+    avatar.hidden = true;
+    avatar.removeAttribute("src");
+    $("meta").textContent = "Unable to load data";
+    const board = $("board");
+    board.dataset.state = "error";
+    board.setAttribute("aria-busy", "false");
+    for (const section of sections) section.hidden = true;
+    $("error-message").textContent = failures > 1
+      ? "Still unable to load contribution data. Check your connection or try again."
+      : "The contribution data isn't available right now. Check your connection or try again.";
+    const retry = $("retry");
+    retry.disabled = false;
+    retry.textContent = "Retry";
+    $("error").hidden = false;
+    if (refocusRetry && (document.activeElement === document.body || document.activeElement === retry)) {
+      retry.focus();
+    }
+  }
+
+  async function load({ fromRetry = false } = {}) {
+    if (loading) return;
+    loading = true;
+    const board = $("board");
+    const retry = $("retry");
+    board.setAttribute("aria-busy", "true");
+    $("meta").textContent = "Loading…";
+    if (fromRetry) {
+      retry.disabled = true;
+      retry.textContent = "Retrying…";
+    }
+    try {
+      const res = await fetch("contributions.json", { cache: "no-cache" });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      return res.json();
-    })
-    .then((json) => {
+      const json = await res.json();
+      validateData(json);
       data = json;
-      document.title = `@${data.username} · Open Source Contributions`;
+      board.dataset.state = "ready";
+      $("error").hidden = true;
+      for (const section of sections) section.hidden = false;
       renderHeader();
       renderKpis();
       renderChart();
       renderRepos();
       renderPrs();
-      let lastWidth = $("chart").clientWidth;
-      new ResizeObserver(() => {
-        if ($("chart").clientWidth !== lastWidth) { lastWidth = $("chart").clientWidth; renderChart(); }
-      }).observe($("chart"));
-    })
-    .catch((error) => {
-      $("meta").textContent = `Couldn't load contributions.json (${error.message}). Run scripts/update-board.mjs first.`;
-    });
+      lastChartWidth = $("chart").clientWidth;
+      document.title = `@${data.username} · Open Source Contributions`;
+      failures = 0;
+      retry.disabled = false;
+      retry.textContent = "Retry";
+      board.setAttribute("aria-busy", "false");
+    } catch (error) {
+      showError(error, { refocusRetry: fromRetry });
+    } finally {
+      loading = false;
+    }
+  }
+
+  $("repo-filter").addEventListener("change", (e) => {
+    if (!data) return;
+    state.repo = e.target.value;
+    renderPrs();
+  });
+  $("search").addEventListener("input", (e) => {
+    if (!data) return;
+    state.query = e.target.value;
+    renderPrs();
+  });
+  $("retry").addEventListener("click", () => { load({ fromRetry: true }); });
+
+  new ResizeObserver(() => {
+    const width = $("chart").clientWidth;
+    if (data && width && width !== lastChartWidth) {
+      lastChartWidth = width;
+      renderChart();
+    }
+  }).observe($("chart"));
+
+  renderFooter();
+  load();
 </script>
 </body>
 </html>
