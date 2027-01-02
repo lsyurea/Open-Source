@@ -89,6 +89,10 @@
   #chart text { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
   .band { fill: transparent; cursor: default; outline: none; }
   .band:hover, .band:focus-visible { fill: var(--wash); }
+  .band:focus-visible { stroke: var(--link); stroke-width: 2; }
+  @media (forced-colors: active) {
+    .band:focus-visible { stroke: Highlight; }
+  }
   .tooltip {
     position: absolute; pointer-events: none; z-index: 1; min-width: 140px;
     background: var(--surface); border: 1px solid var(--border); border-radius: 8px;
@@ -217,6 +221,7 @@
   ];
   const state = { range: 12, status: "all", repo: "", query: "" };
   let data;
+  let activeMonth = null;
 
   const nf = new Intl.NumberFormat("en-US");
   const compact = new Intl.NumberFormat("en-US", { notation: "compact", maximumFractionDigits: 1 });
@@ -330,6 +335,7 @@
     );
 
     const host = $("chart");
+    const hadFocus = host.contains(document.activeElement);
     const months = monthsInRange();
     const buckets = new Map(months.map((m) => [monthKey(m), { merged: 0, open: 0, closed: 0 }]));
     for (const pr of data.pullRequests) {
@@ -349,23 +355,47 @@
     const band = innerW / months.length;
     const barW = Math.max(2, Math.min(24, band * 0.64));
 
-    const root = s("svg", { width, height, role: "img", "aria-label": "Pull requests opened per month, stacked by status" });
+    const root = s("svg", {
+      width,
+      height,
+      role: "group",
+      "aria-label": "Pull requests opened per month, stacked by status",
+      "aria-describedby": "chart-hint",
+    });
+    const grid = s("g", { "aria-hidden": "true" });
     for (let v = 0; v <= yMax; v += step) {
-      root.append(s("line", { x1: m.left, x2: width - m.right, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1, "shape-rendering": "crispEdges" }));
+      grid.append(s("line", { x1: m.left, x2: width - m.right, y1: y(v), y2: y(v), stroke: v === 0 ? "var(--axis)" : "var(--grid)", "stroke-width": 1, "shape-rendering": "crispEdges" }));
       const label = s("text", { x: m.left - 8, y: y(v), "text-anchor": "end", "dominant-baseline": "middle" });
       label.textContent = compact.format(v);
-      root.append(label);
+      grid.append(label);
     }
 
-    const tooltip = h("div", { className: "tooltip", hidden: true });
+    const bars = s("g", { "aria-hidden": "true" });
+    root.append(grid, bars);
+
+    const tooltip = h("div", { className: "tooltip", hidden: true, "aria-hidden": "true" });
+    const hint = h("span", { id: "chart-hint", hidden: true }, "Use left and right arrow keys to navigate months.");
     const labelEvery = Math.max(1, Math.ceil(months.length / Math.max(1, Math.floor(innerW / 56))));
+    let activeIndex = months.findIndex((mo) => monthKey(mo) === activeMonth);
+    if (activeIndex === -1) activeIndex = 0;
+    const bands = [];
 
     months.forEach((mo, i) => {
       const counts = buckets.get(monthKey(mo));
       const x0 = m.left + i * band;
       const bx = x0 + (band - barW) / 2;
-      const hit = s("rect", { x: x0, y: m.top, width: band, height: innerH, class: "band", tabindex: 0,
-        "aria-label": `${monthFmt.format(mo)}: ${STATUSES.map((st) => `${counts[st.key]} ${st.label.toLowerCase()}`).join(", ")}` });
+      const hit = s("rect", {
+        x: x0,
+        y: m.top,
+        width: band,
+        height: innerH,
+        rx: 4,
+        class: "band",
+        role: "img",
+        tabindex: i === activeIndex ? 0 : -1,
+        "aria-label": `${monthFmt.format(mo)}: ${STATUSES.map((st) => `${counts[st.key]} ${st.label.toLowerCase()}`).join(", ")}`,
+      });
+      bands.push(hit);
       root.append(hit);
 
       // Stack bottom-up; a 2px surface gap separates segments and only the top one is rounded.
@@ -376,7 +406,7 @@
         const yTop = y(top);
         const segH = y(base) - yTop - (j > 0 ? 2 : 0);
         if (segH > 0) {
-          root.append(j === present.length - 1
+          bars.append(j === present.length - 1
             ? s("path", { d: roundedTop(bx, yTop, barW, segH, 4), fill: color(st.key), "pointer-events": "none" })
             : s("rect", { x: bx, y: yTop, width: barW, height: segH, fill: color(st.key), "pointer-events": "none" }));
         }
@@ -384,9 +414,9 @@
       });
 
       if ((months.length - 1 - i) % labelEvery === 0) {
-        const label = s("text", { x: x0 + band / 2, y: height - 8, "text-anchor": "middle" });
+        const label = s("text", { x: x0 + band / 2, y: height - 8, "text-anchor": "middle", "pointer-events": "none" });
         label.textContent = `${shortMonthFmt.format(mo)} ’${String(mo.getUTCFullYear()).slice(2)}`;
-        root.append(label);
+        bars.append(label);
       }
 
       const show = () => {
@@ -403,12 +433,37 @@
         tooltip.style.top = `${m.top}px`;
       };
       hit.addEventListener("pointerenter", show);
-      hit.addEventListener("focus", show);
+      hit.addEventListener("focus", () => {
+        if (activeIndex !== i) {
+          bands[activeIndex]?.setAttribute("tabindex", "-1");
+          hit.setAttribute("tabindex", "0");
+          activeIndex = i;
+        }
+        activeMonth = monthKey(mo);
+        show();
+      });
       hit.addEventListener("pointerleave", () => (tooltip.hidden = true));
       hit.addEventListener("blur", () => (tooltip.hidden = true));
+      hit.addEventListener("keydown", (e) => {
+        let next = i;
+        if (e.key === "ArrowRight") next = Math.min(bands.length - 1, i + 1);
+        else if (e.key === "ArrowLeft") next = Math.max(0, i - 1);
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = bands.length - 1;
+        else if (e.key === "Escape") { tooltip.hidden = true; return; }
+        else return;
+        e.preventDefault();
+        if (next !== i) {
+          bands[i].setAttribute("tabindex", "-1");
+          bands[next].setAttribute("tabindex", "0");
+          activeIndex = next;
+          bands[next].focus();
+        }
+      });
     });
 
-    host.replaceChildren(root, tooltip);
+    host.replaceChildren(root, hint, tooltip);
+    if (hadFocus && bands[activeIndex]) bands[activeIndex].focus({ preventScroll: true });
   }
 
   function renderRepos() {
