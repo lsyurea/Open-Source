@@ -59,6 +59,9 @@
   header img { width: 48px; height: 48px; border-radius: 50%; border: 1px solid var(--border); }
   h1 { font-size: 22px; line-height: 1.2; margin: 0; font-weight: 600; }
   h2 { font-size: 15px; margin: 0; font-weight: 600; }
+  #prs-heading { width: fit-content; }
+  #prs-heading:focus { outline: none; }
+  #prs-heading:focus-visible { outline: 2px solid var(--link); outline-offset: 2px; border-radius: 4px; }
   .meta { color: var(--ink-2); font-size: 13px; }
 
   .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 20px; min-width: 0; }
@@ -174,17 +177,17 @@
     <div class="repos" id="repos"></div>
   </section>
 
-  <section class="card" id="prs-card">
+  <section class="card" id="prs-card" aria-labelledby="prs-heading">
     <div class="card-head">
       <div>
-        <h2>Pull requests</h2>
-        <div class="sub" id="prs-count"></div>
+        <h2 id="prs-heading" tabindex="-1">Pull requests</h2>
+        <div class="sub" id="prs-count" aria-live="polite" aria-atomic="true"></div>
       </div>
     </div>
     <div class="filters">
       <div class="segmented" id="status-filter"></div>
       <select id="repo-filter" aria-label="Repository"></select>
-      <input id="search" type="search" placeholder="Search titles" aria-label="Search pull request titles">
+      <input id="search" type="search" placeholder="Search titles or repositories" aria-label="Search pull request titles or repositories">
     </div>
     <div class="table-wrap">
       <table>
@@ -431,7 +434,14 @@
         h("div", { className: "repo-lang" },
           r.language ? [h("span", { className: "dot", style: `background:${r.languageColor ?? "var(--muted)"}` }), r.language] : "—"),
         h("button", { className: "repo-prs", type: "button", title: "Show these pull requests",
-            onclick: () => { state.repo = name; state.status = "all"; renderPrs(); $("prs-card").scrollIntoView({ behavior: "smooth" }); } },
+            onclick: () => {
+              state.repo = name;
+              state.status = "all";
+              state.query = "";
+              renderPrs();
+              $("prs-heading").focus({ preventScroll: true });
+              $("prs-card").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+            } },
           h("div", { className: "split", style: `width:${(r.pullRequests / max) * 100}%` },
             ...parts.map((st) => h("span", { style: `flex:${r[st.key]};background:${color(st.key)}` }))),
           h("span", { className: "split-text" },
@@ -454,6 +464,7 @@
       ...Object.keys(data.repositories).map((name) => h("option", { value: name }, name))
     );
     select.value = state.repo;
+    if ($("search").value !== state.query) $("search").value = state.query;
 
     const query = state.query.trim().toLowerCase();
     const rows = all.filter((pr) =>
